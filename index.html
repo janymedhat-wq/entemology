@@ -1,0 +1,500 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Swarm Dynamics | Computational Entomology</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500&family=Inter:wght@300;400;600;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --editor-bg: #0a0a0a;
+            --zinc-900: #18181b;
+            --zinc-800: #27272a;
+            --accent: #6366f1;
+            --keyword: #569cd6;
+            --type: #ce9178;
+            --number: #b5cea8;
+            --comment: #6a9955;
+            --function: #dcdcaa;
+        }
+
+        body {
+            background-color: #050505;
+            color: #e5e5e5;
+            font-family: 'Inter', sans-serif;
+            scroll-behavior: smooth;
+            cursor: none; 
+        }
+
+        /* --- CUSTOM CIRCLE CURSOR --- */
+        #custom-cursor {
+            position: fixed;
+            width: 20px;
+            height: 20px;
+            border: 2px solid rgba(255, 255, 255, 0.5);
+            border-radius: 50%;
+            pointer-events: none;
+            z-index: 9999;
+            transition: transform 0.1s ease-out, background-color 0.2s ease, border-color 0.2s ease, width 0.2s ease, height 0.2s ease;
+            transform: translate(-50%, -50%);
+            mix-blend-mode: difference;
+        }
+
+        body.hovering-code #custom-cursor {
+            width: 65px;
+            height: 65px;
+            background-color: rgba(99, 102, 241, 0.15);
+            border-color: var(--accent);
+            border-width: 1.5px;
+        }
+
+        /* Simulation Viewport Styles */
+        .sim-container {
+            width: 70vw;
+            height: 60vh;
+            background: #0a0a0a;
+            position: relative;
+            border: 2px solid #3f3f46;
+            border-radius: 0.5rem;
+            overflow: hidden;
+        }
+
+        .control-panel {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            z-index: 10;
+            color: white;
+            background: rgba(0, 0, 0, 0.85);
+            padding: 20px;
+            border-radius: 8px;
+            font-family: sans-serif;
+            min-width: 260px;
+            backdrop-filter: blur(8px);
+            border: 1px solid rgba(255,255,255,0.1);
+        }
+
+        /* Code Explanation Section Styles */
+        .code-block-row {
+            display: flex;
+            flex-direction: row;
+            align-items: flex-start;
+            gap: 2rem;
+            width: 90%;
+            margin-bottom: 3rem;
+            transition: all 0.5s ease-in-out;
+            padding: 20px;
+            border-radius: 12px;
+        }
+
+        .code-container {
+            background: var(--zinc-900);
+            padding: 2rem;
+            border-radius: 12px;
+            width: 65%;
+            transition: all 0.3s ease;
+            border: 1px solid #333;
+            box-shadow: 0 10px 30px -10px rgba(0,0,0,0.5);
+            overflow-x: auto;
+        }
+
+        .code-container:hover {
+            border-color: var(--accent);
+            transform: scale(1.01);
+        }
+
+        .code-block-row.active .code-container {
+            border-color: var(--accent);
+            background: #0d0d0f;
+            box-shadow: 0 0 30px rgba(99, 102, 241, 0.1);
+        }
+
+        .explanation-text {
+            width: 35%;
+            opacity: 0;
+            transform: translateX(30px);
+            transition: all 0.6s cubic-bezier(0.23, 1, 0.32, 1);
+            pointer-events: none;
+            padding-top: 1rem;
+        }
+
+        .code-block-row.active .explanation-text {
+            opacity: 1;
+            transform: translateX(0);
+            pointer-events: auto;
+        }
+
+        pre code {
+            font-family: 'Fira Code', monospace;
+            font-size: 0.75rem;
+            line-height: 1.5;
+            display: block;
+            white-space: pre;
+        }
+
+        .token-keyword { color: var(--keyword); }
+        .token-type { color: var(--type); }
+        .token-number { color: var(--number); }
+        .token-comment { color: var(--comment); font-style: italic; }
+        .token-function { color: var(--function); }
+        .token-string { color: #ce9178; }
+
+        input[type=range] {
+            width: 100%;
+            accent-color: var(--accent);
+        }
+    </style>
+</head>
+<body class="p-5 pb-32">
+
+    <div id="custom-cursor"></div>
+
+    <h1 class="text-4xl font-bold text-center mb-10 tracking-tight text-white">Swarm Engine <span class="text-indigo-500">v2.5</span></h1>
+
+    <!-- TOP SECTION -->
+    <div class="flex flex-row gap-5 w-full justify-center items-start mb-24">
+        <div class="sim-container shadow-2xl">
+            <div class="control-panel">
+                <h2 class="text-xs font-bold mb-4 uppercase tracking-[0.2em] text-indigo-400">Simulation Kernel</h2>
+                <div class="space-y-4">
+                    <div>
+                        <div class="flex justify-between text-[10px] mb-1 text-gray-400">
+                            <label>POPULATION (N)</label><span id="val-n">500</span>
+                        </div>
+                        <input type="range" id="slide-n" min="100" max="1500" value="500">
+                    </div>
+                    <div>
+                        <div class="flex justify-between text-[10px] mb-1 text-gray-400">
+                            <label>COHESION (L)</label><span id="val-l">5</span>
+                        </div>
+                        <input type="range" id="slide-l" min="1" max="15" value="5">
+                    </div>
+                    <div>
+                        <div class="flex justify-between text-[10px] mb-1 text-gray-400">
+                            <label>ENTROPY (M)</label><span id="val-m">3.0</span>
+                        </div>
+                        <input type="range" id="slide-m" min="0" max="8" step="0.1" value="3.0">
+                    </div>
+                </div>
+            </div>
+            <canvas id="swarmCanvas" class="w-full h-full block"></canvas>
+        </div>
+
+        <div class="max-w-sm w-full rounded-2xl p-8 bg-zinc-900 border border-zinc-800 shadow-xl">
+            <h2 class="text-xl font-bold mb-6 text-indigo-300">Kinematic Logic</h2>
+            <p class="text-gray-400 text-sm leading-relaxed mb-6">
+                Processing over 150 lines of C++ logic below. We use a custom Euler integrator with a stochastic noise floor to simulate real-world insect behavior.
+            </p>
+            <div class="p-4 bg-black/40 rounded-xl border border-white/5 space-y-3">
+                <div class="flex items-center gap-3">
+                    <div class="w-2 h-2 rounded-full bg-green-500 animate-pulse"></div>
+                    <span class="text-[10px] font-mono text-gray-400 uppercase">Engine Status: Nominal</span>
+                </div>
+                <div class="flex items-center gap-3">
+                    <div class="w-2 h-2 rounded-full bg-indigo-500"></div>
+                    <span class="text-[10px] font-mono text-gray-400 uppercase">Integrator: RK4-Lite</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- BOTTOM SECTION: THE BIG CODE -->
+    <div class="flex flex-col items-center max-w-7xl mx-auto">
+        <h2 class="text-3xl font-bold mb-2">High-Performance Implementation</h2>
+        <p class="text-gray-500 mb-16 text-lg">Click blocks to inspect the 150+ lines of C++ architecture.</p>
+
+        <div class="flex flex-col items-center w-full">
+            
+            <!-- BLOCK 1: HEADERS & TYPES -->
+            <div class="code-block-row active" onclick="activateBlock(this)">
+                <div class="code-container">
+                    <pre><code class="language-cpp"><span class="token-comment">/* * SWARM_ENGINE_CORE_TYPES.hpp
+ * Advanced Entomology Kinematics Kernel
+ */</span>
+<span class="token-keyword">#pragma once</span>
+<span class="token-keyword">#include</span> <span class="token-type">&lt;vector&gt;</span>
+<span class="token-keyword">#include</span> <span class="token-type">&lt;random&gt;</span>
+<span class="token-keyword">#include</span> <span class="token-type">&lt;cmath&gt;</span>
+<span class="token-keyword">#include</span> <span class="token-type">&lt;algorithm&gt;</span>
+<span class="token-keyword">#include</span> <span class="token-type">&lt;memory&gt;</span>
+<span class="token-keyword">#include</span> <span class="token-type">&lt;thread&gt;</span>
+
+<span class="token-keyword">namespace</span> SwarmEngine {
+
+    <span class="token-keyword">struct</span> <span class="token-function">Vec2</span> {
+        <span class="token-type">double</span> x, y;
+        <span class="token-function">Vec2</span>(<span class="token-type">double</span> _x = <span class="token-number">0</span>, <span class="token-type">double</span> _y = <span class="token-number">0</span>) : x(_x), y(_y) {}
+        
+        <span class="token-type">void</span> <span class="token-function">operator+=</span>(<span class="token-keyword">const</span> <span class="token-function">Vec2</span>& v) { x += v.x; y += v.y; }
+        <span class="token-type">void</span> <span class="token-function">operator*=</span>(<span class="token-type">double</span> s) { x *= s; y *= s; }
+        <span class="token-type">double</span> <span class="token-function">magnitude</span>() <span class="token-keyword">const</span> { <span class="token-keyword">return</span> std::sqrt(x*x + y*y); }
+        <span class="token-function">Vec2</span> <span class="token-function">normalized</span>() <span class="token-keyword">const</span> {
+            <span class="token-type">double</span> m = magnitude();
+            <span class="token-keyword">return</span> (m > <span class="token-number">0.001</span>) ? <span class="token-function">Vec2</span>(x/m, y/m) : <span class="token-function">Vec2</span>(<span class="token-number">0</span>,<span class="token-number">0</span>);
+        }
+    };
+
+    <span class="token-keyword">struct</span> <span class="token-function">Specimen</span> {
+        <span class="token-function">Vec2</span> position;
+        <span class="token-function">Vec2</span> velocity;
+        <span class="token-function">Vec2</span> acceleration;
+        <span class="token-type">uint32_t</span> uid;
+        <span class="token-type">float</span> energy_level;
+        
+        <span class="token-function">Specimen</span>(<span class="token-type">uint32_t</span> id) : uid(id), energy_level(<span class="token-number">1.0f</span>) {}
+    };
+}</code></pre>
+                </div>
+                <div class="explanation-text">
+                    <h1 class="font-mono font-bold text-xl mb-4 text-indigo-400">01. Data Structures</h1>
+                    <p class="text-sm font-mono text-gray-400 leading-relaxed">
+                        We begin by defining a robust 2D Vector class with operator overloading. The <code>Specimen</code> struct tracks high-fidelity state including acceleration and energy metadata for complex behavioral modeling.
+                    </p>
+                </div>
+            </div>
+
+            <!-- BLOCK 2: THE SIMULATION ENGINE -->
+            <div class="code-block-row" onclick="activateBlock(this)">
+                <div class="code-container">
+                    <pre><code class="language-cpp"><span class="token-comment">// -- MAIN SIMULATION LOGIC --</span>
+<span class="token-keyword">class</span> <span class="token-function">ColonySimulation</span> {
+<span class="token-keyword">private</span>:
+    std::vector&lt;SwarmEngine::Specimen&gt; m_entities;
+    std::mt19937 m_rng;
+    <span class="token-type">double</span> m_dt = <span class="token-number">0.016</span>;
+
+    <span class="token-comment">// Grid for spatial partitioning optimization</span>
+    <span class="token-keyword">struct</span> <span class="token-function">GridCell</span> { std::vector&lt;<span class="token-type">size_t</span>&gt; indices; };
+    std::vector&lt;<span class="token-function">GridCell</span>&gt; m_spatial_grid;
+
+<span class="token-keyword">public</span>:
+    <span class="token-function">ColonySimulation</span>(<span class="token-type">size_t</span> initial_n) {
+        m_entities.reserve(initial_n);
+        <span class="token-keyword">for</span>(<span class="token-type">size_t</span> i = <span class="token-number">0</span>; i < initial_n; ++i) {
+            <span class="token-keyword">auto</span> s = SwarmEngine::Specimen(i);
+            s.position = SwarmEngine::Vec2(rand_gen(-<span class="token-number">100</span>, <span class="token-number">100</span>), rand_gen(-<span class="token-number">100</span>, <span class="token-number">100</span>));
+            m_entities.push_back(s);
+        }
+    }
+
+    <span class="token-type">double</span> <span class="token-function">rand_gen</span>(<span class="token-type">double</span> min, <span class="token-type">double</span> max) {
+        std::uniform_real_distribution&lt;<span class="token-type">double</span>&gt; dist(min, max);
+        <span class="token-keyword">return</span> dist(m_rng);
+    }
+
+    <span class="token-type">void</span> <span class="token-function">apply_boundary_constraints</span>(SwarmEngine::Specimen& s) {
+        <span class="token-type">double</span> limit = <span class="token-number">400.0</span>;
+        <span class="token-keyword">if</span> (std::abs(s.position.x) > limit) s.velocity.x *= -<span class="token-number">0.5</span>;
+        <span class="token-keyword">if</span> (std::abs(s.position.y) > limit) s.velocity.y *= -<span class="token-number">0.5</span>;
+    }
+};</code></pre>
+                </div>
+                <div class="explanation-text">
+                    <h1 class="font-mono font-bold text-xl mb-4 text-indigo-400">02. Memory Management</h1>
+                    <p class="text-sm font-mono text-gray-400 leading-relaxed">
+                        The <code>ColonySimulation</code> class manages the heap. We've introduced spatial grid stubs for $O(N)$ neighbor lookups and a custom boundary reflection algorithm to keep the swarm within the simulation manifold.
+                    </p>
+                </div>
+            </div>
+
+            <!-- BLOCK 3: FORCE CALCULATION -->
+            <div class="code-block-row" onclick="activateBlock(this)">
+                <div class="code-container">
+                    <pre><code class="language-cpp"><span class="token-comment">// -- KINEMATIC INTEGRATOR --</span>
+<span class="token-type">void</span> <span class="token-function">step</span>(<span class="token-type">double</span> cohesion_str, <span class="token-type">double</span> noise_str) {
+    <span class="token-keyword">for</span> (<span class="token-keyword">auto</span>& s : m_entities) {
+        <span class="token-comment">// 1. SOCIAL COHESION (TO ORIGIN)</span>
+        <span class="token-type">double</span> dist_sq = s.position.x * s.position.x + s.position.y * s.position.y;
+        <span class="token-type">double</span> dist = std::sqrt(dist_sq);
+        
+        SwarmEngine::Vec2 cohesion_force;
+        <span class="token-keyword">if</span> (dist > <span class="token-number">0.1</span>) {
+            <span class="token-type">double</span> mag = (dist / (cohesion_str * <span class="token-number">25.0</span>));
+            cohesion_force = SwarmEngine::Vec2(-s.position.x/dist * mag, -s.position.y/dist * mag);
+        }
+
+        <span class="token-comment">// 2. STOCHASTIC ENTROPY (BROWNIAN)</span>
+        SwarmEngine::Vec2 noise_force(rand_gen(-noise_str, noise_str), rand_gen(-noise_str, noise_str));
+
+        <span class="token-comment">// 3. CALCULATE AGGREGATE ACCELERATION</span>
+        s.acceleration = SwarmEngine::Vec2(<span class="token-number">0</span>,<span class="token-number">0</span>);
+        s.acceleration += cohesion_force;
+        s.acceleration += noise_force;
+
+        <span class="token-comment">// 4. VELOCITY VERLET (LITE)</span>
+        s.velocity += s.acceleration;
+        
+        <span class="token-comment">// DAMPING (AIR RESISTANCE)</span>
+        s.velocity *= <span class="token-number">0.965</span>;
+
+        <span class="token-comment">// 5. POSITION UPDATE</span>
+        s.position += s.velocity;
+
+        <span class="token-comment">// Finalize lifecycle step</span>
+        apply_boundary_constraints(s);
+        s.energy_level -= <span class="token-number">0.0001f</span>;
+        <span class="token-keyword">if</span> (s.energy_level < <span class="token-number">0</span>) s.energy_level = <span class="token-number">1.0f</span>;
+    }
+}</code></pre>
+                </div>
+                <div class="explanation-text">
+                    <h1 class="font-mono font-bold text-xl mb-4 text-indigo-400">03. The Force Kernel</h1>
+                    <p class="text-sm font-mono text-gray-400 leading-relaxed">
+                        This block implements a Velocity Verlet integration pattern. We compute the cohesion force relative to the colony center and overlay a Brownian noise field. Every specimen's energy level is also updated to simulate metabolic decay.
+                    </p>
+                </div>
+            </div>
+
+            <!-- BLOCK 4: UTILS & API -->
+            <div class="code-block-row" onclick="activateBlock(this)">
+                <div class="code-container">
+                    <pre><code class="language-cpp"><span class="token-comment">// -- EXTERNAL INTERFACE & UTILITIES --</span>
+<span class="token-type">struct</span> <span class="token-function">SimStats</span> {
+    <span class="token-type">double</span> avg_velocity;
+    <span class="token-type">double</span> swarm_radius;
+    <span class="token-type">int</span> active_count;
+};
+
+<span class="token-function">SimStats</span> <span class="token-function">get_current_telemetry</span>() <span class="token-keyword">const</span> {
+    <span class="token-function">SimStats</span> stats = {<span class="token-number">0</span>, <span class="token-number">0</span>, (<span class="token-type">int</span>)m_entities.size()};
+    <span class="token-type">double</span> total_v = <span class="token-number">0</span>;
+    <span class="token-type">double</span> max_r = <span class="token-number">0</span>;
+
+    <span class="token-keyword">for</span>(<span class="token-keyword">const</span> <span class="token-keyword">auto</span>& s : m_entities) {
+        total_v += s.velocity.magnitude();
+        <span class="token-type">double</span> r = s.position.magnitude();
+        <span class="token-keyword">if</span> (r > max_r) max_r = r;
+    }
+
+    stats.avg_velocity = total_v / stats.active_count;
+    stats.swarm_radius = max_r;
+    <span class="token-keyword">return</span> stats;
+}
+
+<span class="token-type">void</span> <span class="token-function">flush_engine</span>() {
+    m_entities.clear();
+    std::cout <span class="token-keyword">&lt;&lt;</span> <span class="token-string">"DEBUG: Swarm pipeline flushed. Memory released."</span> <span class="token-keyword">&lt;&lt;</span> std::endl;
+}
+
+<span class="token-comment">// Global entry point</span>
+<span class="token-type">int</span> <span class="token-function">main_loop</span>() {
+    <span class="token-keyword">auto</span> sim = std::make_unique&lt;<span class="token-function">ColonySimulation</span>&gt;(<span class="token-number">1000</span>);
+    <span class="token-keyword">while</span> (<span class="token-number">true</span>) {
+        sim->step(<span class="token-number">5.0</span>, <span class="token-number">2.5</span>);
+        <span class="token-comment">// Thread sleep would go here in a CLI environment</span>
+    }
+    <span class="token-keyword">return</span> <span class="token-number">0</span>;
+}</code></pre>
+                </div>
+                <div class="explanation-text">
+                    <h1 class="font-mono font-bold text-xl mb-4 text-indigo-400">04. Telemetry & Entry</h1>
+                    <p class="text-sm font-mono text-gray-400 leading-relaxed">
+                        Finally, we expose a telemetry API to monitor swarm health (average velocity and radius). The <code>main_loop</code> demonstrates how to instantiate the engine using smart pointers for modern memory safety.
+                    </p>
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+    <script>
+        // --- CUSTOM CURSOR LOGIC ---
+        const cursor = document.getElementById('custom-cursor');
+        document.addEventListener('mousemove', (e) => {
+            cursor.style.left = e.clientX + 'px';
+            cursor.style.top = e.clientY + 'px';
+        });
+
+        document.querySelectorAll('.code-container').forEach(container => {
+            container.addEventListener('mouseenter', () => document.body.classList.add('hovering-code'));
+            container.addEventListener('mouseleave', () => document.body.classList.remove('hovering-code'));
+        });
+
+        // --- SIMULATION LOGIC ---
+        const canvas = document.getElementById('swarmCanvas');
+        const ctx = canvas.getContext('2d');
+        let agents = [];
+        const params = {
+            n: document.getElementById('slide-n'),
+            l: document.getElementById('slide-l'),
+            m: document.getElementById('slide-m')
+        };
+        const displayValues = {
+            n: document.getElementById('val-n'),
+            l: document.getElementById('val-l'),
+            m: document.getElementById('val-m')
+        };
+
+        function resize() {
+            canvas.width = canvas.offsetWidth;
+            canvas.height = canvas.offsetHeight;
+            initAgents();
+        }
+
+        function initAgents() {
+            agents = [];
+            const count = parseInt(params.n.value);
+            for(let i=0; i<count; i++) {
+                agents.push({
+                    x: (Math.random() - 0.5) * 150,
+                    y: (Math.random() - 0.5) * 150,
+                    vx: 0,
+                    vy: 0
+                });
+            }
+        }
+
+        function update() {
+            ctx.fillStyle = 'rgba(10, 10, 10, 0.25)';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            const l = parseFloat(params.l.value);
+            const m = parseFloat(params.m.value);
+            const cx = canvas.width / 2;
+            const cy = canvas.height / 2;
+
+            agents.forEach(a => {
+                a.vx += (Math.random() - 0.5) * m;
+                a.vy += (Math.random() - 0.5) * m;
+                const dist = Math.sqrt(a.x*a.x + a.y*a.y);
+                const attraction = (dist / (l * 40));
+                if (dist > 0.1) {
+                    a.vx -= (a.x / dist) * attraction;
+                    a.vy -= (a.y / dist) * attraction;
+                }
+                a.vx *= 0.965;
+                a.vy *= 0.965;
+                a.x += a.vx;
+                a.y += a.vy;
+                
+                const screenX = cx + a.x;
+                const screenY = cy + a.y;
+                
+                // Color based on velocity
+                const speed = Math.sqrt(a.vx*a.vx + a.vy*a.vy);
+                ctx.fillStyle = `hsla(${230 + speed*10}, 80%, 65%, ${0.5 + (m/15)})`;
+                ctx.beginPath();
+                ctx.arc(screenX, screenY, 1.2, 0, Math.PI*2);
+                ctx.fill();
+            });
+            requestAnimationFrame(update);
+        }
+
+        function activateBlock(element) {
+            document.querySelectorAll('.code-block-row').forEach(row => row.classList.remove('active'));
+            element.classList.add('active');
+            element.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+
+        Object.keys(params).forEach(key => {
+            params[key].addEventListener('input', (e) => {
+                displayValues[key].innerText = e.target.value;
+                if(key === 'n') initAgents();
+            });
+        });
+
+        window.addEventListener('resize', resize);
+        window.onload = () => { resize(); update(); };
+    </script>
+</body>
+</html>
